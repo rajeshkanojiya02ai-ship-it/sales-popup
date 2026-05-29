@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Special Offer</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #f7f8fa;
+    color: #1a1a1a;
+  }
+
+  .page-content {
+    padding: 60px 40px;
+    max-width: 900px;
+    margin: 0 auto;
+  }
+  .page-content h1 { font-size: 32px; margin: 0 0 12px; }
+  .page-content p  { color: #555; line-height: 1.6; }
+
+  /* ---------- Forced promo overlay ---------- */
+  .promo-overlay {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    background: rgba(0, 0, 0, 0.88);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    z-index: 2147483647;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    overflow-y: auto;
+  }
+
+  .promo-modal {
+    background: #fff;
+    border-radius: 14px;
+    padding: 40px 36px;
+    max-width: 460px;
+    width: 100%;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    text-align: center;
+    animation: pop 0.25s ease-out;
+  }
+  @keyframes pop {
+    from { transform: scale(0.92); opacity: 0; }
+    to   { transform: scale(1);    opacity: 1; }
+  }
+
+  .promo-modal .badge {
+    display: inline-block;
+    background: #fef3c7;
+    color: #92400e;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    margin-bottom: 14px;
+    text-transform: uppercase;
+  }
+
+  .promo-modal h2 {
+    margin: 0 0 8px;
+    font-size: 26px;
+    color: #111;
+  }
+
+  .promo-modal .sub {
+    margin: 0 0 24px;
+    color: #555;
+    font-size: 14.5px;
+    line-height: 1.5;
+  }
+
+  .promo-field {
+    display: block;
+    width: 100%;
+    padding: 12px 14px;
+    margin-bottom: 6px;
+    border: 1.5px solid #dcdfe5;
+    border-radius: 9px;
+    font-size: 15px;
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+    font-family: inherit;
+  }
+  .promo-field:focus {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+  }
+
+  .promo-error {
+    color: #dc2626;
+    font-size: 12.5px;
+    margin: 0 0 10px;
+    min-height: 16px;
+    text-align: left;
+    padding-left: 2px;
+  }
+
+  .promo-submit {
+    width: 100%;
+    padding: 13px;
+    background: #2563eb;
+    color: white;
+    border: none;
+    border-radius: 9px;
+    font-size: 15.5px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-top: 6px;
+    transition: background 0.15s, transform 0.05s;
+  }
+  .promo-submit:hover  { background: #1d4ed8; }
+  .promo-submit:active { transform: translateY(1px); }
+
+  .promo-fineprint {
+    margin: 16px 0 0;
+    font-size: 11.5px;
+    color: #888;
+  }
+
+  body.promo-locked { overflow: hidden !important; }
+</style>
+</head>
+<body>
+
+<div class="page-content">
+  <h1>Welcome to Our Store</h1>
+  <p>This is the underlying page. The promotional popup blocks all interaction
+     with the site until the visitor submits Name and Phone.</p>
+  <p>Once submitted, the popup is dismissed and a flag is stored in
+     <code>localStorage</code> so returning visitors are not asked again.</p>
+</div>
+
+<!-- ============================================================== -->
+<!-- Forced promo popup                                              -->
+<!-- ============================================================== -->
+<script>
+(function () {
+  'use strict';
+
+  const STORAGE_KEY = 'promo_submitted_v1';
+
+  // If user already submitted previously, do nothing.
+  try {
+    if (localStorage.getItem(STORAGE_KEY) === '1') return;
+  } catch (e) { /* storage blocked - show anyway */ }
+
+  let overlayEl  = null;
+  let observer   = null;
+  let submitted  = false;
+
+  // ---------- Build / mount ----------
+  function buildOverlay() {
+    const overlay = document.createElement('div');
+    overlay.className = 'promo-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.innerHTML = `
+      <div class="promo-modal">
+        <span class="badge">Limited Time</span>
+        <h2>Unlock 20% Off Your First Order</h2>
+        <p class="sub">Enter your details below to reveal the discount code.</p>
+        <form id="promoForm" novalidate>
+          <input class="promo-field" type="text" id="promoName"
+                 placeholder="Full Name" autocomplete="name" required>
+          <div class="promo-error" id="promoNameErr"></div>
+
+          <input class="promo-field" type="tel" id="promoPhone"
+                 placeholder="Phone Number" autocomplete="tel" required>
+          <div class="promo-error" id="promoPhoneErr"></div>
+
+          <button type="submit" class="promo-submit">Claim My Offer</button>
+          <p class="promo-fineprint">By submitting you agree to receive marketing messages.</p>
+        </form>
+      </div>
+    `;
+    return overlay;
+  }
+
+  function mountOverlay() {
+    if (overlayEl && document.body.contains(overlayEl)) return;
+    overlayEl = buildOverlay();
+    document.body.appendChild(overlayEl);
+    document.body.classList.add('promo-locked');
+    wireForm();
+    setTimeout(() => {
+      const n = document.getElementById('promoName');
+      if (n) n.focus();
+    }, 50);
+  }
+
+  // ---------- Form handling ----------
+  function wireForm() {
+    document.getElementById('promoForm')
+            .addEventListener('submit', handleSubmit);
+  }
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    const name    = document.getElementById('promoName').value.trim();
+    const phone   = document.getElementById('promoPhone').value.trim();
+    const nameErr = document.getElementById('promoNameErr');
+    const phErr   = document.getElementById('promoPhoneErr');
+    nameErr.textContent = '';
+    phErr.textContent   = '';
+
+    let ok = true;
+    if (name.length < 2) {
+      nameErr.textContent = 'Please enter your name.';
+      ok = false;
+    }
+    if (!/^\+?[0-9\s\-()]{7,}$/.test(phone)) {
+      phErr.textContent = 'Please enter a valid phone number.';
+      ok = false;
+    }
+    if (!ok) return;
+
+    // === Send lead to your backend here ===
+    // fetch('/api/lead', {
+    //   method: 'POST',
+    //   headers: { 'Content-Type': 'application/json' },
+    //   body: JSON.stringify({ name, phone })
+    // });
+
+    submitted = true;
+    try { localStorage.setItem(STORAGE_KEY, '1'); } catch (e) {}
+    teardown();
+  }
+
+  // ---------- Tear down ----------
+  function teardown() {
+    if (observer) { observer.disconnect(); observer = null; }
+    if (overlayEl && overlayEl.parentNode) {
+      overlayEl.parentNode.removeChild(overlayEl);
+    }
+    document.body.classList.remove('promo-locked');
+    window.removeEventListener('keydown', blockKeys, true);
+    window.removeEventListener('beforeunload', blockUnload);
+    document.removeEventListener('contextmenu', blockContext, true);
+  }
+
+  // ---------- Re-inject if DevTools removes the node ----------
+  function watchDOM() {
+    observer = new MutationObserver(() => {
+      if (submitted) return;
+      if (!document.body.contains(overlayEl)) mountOverlay();
+    });
+    observer.observe(document.body, { childList: true, subtree: false });
+  }
+
+  // ---------- Key blocking ----------
+  function blockKeys(e) {
+    if (submitted) return;
+    const k = e.key;
+    if (k === 'Escape' || k === 'F12') {
+      e.preventDefault(); e.stopPropagation();
+    }
+    if (e.ctrlKey && e.shiftKey &&
+        (k === 'I' || k === 'J' || k === 'C')) {
+      e.preventDefault(); e.stopPropagation();
+    }
+    if (e.ctrlKey && (k === 'u' || k === 'U')) {
+      e.preventDefault(); e.stopPropagation();
+    }
+  }
+
+  // ---------- "Leave site?" prompt on close / refresh / navigate ----------
+  function blockUnload(e) {
+    if (submitted) return;
+    e.preventDefault();
+    e.returnValue = '';
+    return '';
+  }
+
+  function blockContext(e) {
+    if (submitted) return;
+    if (overlayEl && overlayEl.contains(e.target)) e.preventDefault();
+  }
+
+  function init() {
+    mountOverlay();
+    watchDOM();
+    window.addEventListener('keydown',     blockKeys,    true);
+    window.addEventListener('beforeunload', blockUnload);
+    document.addEventListener('contextmenu', blockContext, true);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+</body>
+</html>
