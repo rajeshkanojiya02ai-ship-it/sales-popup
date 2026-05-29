@@ -138,6 +138,47 @@
      with the site until the visitor submits Name and Phone.</p>
   <p>Once submitted, the popup is dismissed and a flag is stored in
      <code>localStorage</code> so returning visitors are not asked again.</p>
+
+  <!-- DEV ONLY — remove this block before going live -->
+  <div style="margin-top:30px;padding:16px;border:1px dashed #d97706;background:#fffbeb;border-radius:8px;">
+    <strong style="color:#92400e;">DEV TOOLS</strong>
+    <p style="margin:6px 0 10px;font-size:13px;color:#555;">
+      Cooldown status:
+      <span id="devStatus" style="font-family:monospace;"></span>
+    </p>
+    <button id="devReset" style="padding:8px 14px;background:#d97706;color:#fff;border:none;border-radius:6px;font-size:13px;cursor:pointer;">
+      Reset cooldown &amp; reload
+    </button>
+  </div>
+  <script>
+    (function () {
+      const KEY = 'promo_last_shown_v1';
+      const COOLDOWN = 5 * 1000;
+      const statusEl = document.getElementById('devStatus');
+      const btn      = document.getElementById('devReset');
+
+      function refreshStatus() {
+        const last = parseInt(localStorage.getItem(KEY) || '0', 10);
+        if (!last) {
+          statusEl.textContent = 'not set — popup will show';
+          return;
+        }
+        const remaining = COOLDOWN - (Date.now() - last);
+        if (remaining > 0) {
+          statusEl.textContent = 'suppressed for ' + Math.ceil(remaining / 1000) + 's';
+        } else {
+          statusEl.textContent = 'expired — popup will show on next load';
+        }
+      }
+      refreshStatus();
+      setInterval(refreshStatus, 500);
+
+      btn.addEventListener('click', function () {
+        localStorage.removeItem(KEY);
+        location.reload();
+      });
+    })();
+  </script>
 </div>
 
 <!-- ============================================================== -->
@@ -147,11 +188,13 @@
 (function () {
   'use strict';
 
-  const STORAGE_KEY = 'promo_submitted_v1';
+  const STORAGE_KEY = 'promo_last_shown_v1';
+  const COOLDOWN_MS = 5 * 1000;   // 5 seconds (TESTING) — change to 24*60*60*1000 for 1 day in prod
 
-  // If user already submitted previously, do nothing.
+  // If user submitted within the cooldown window, skip the popup.
   try {
-    if (localStorage.getItem(STORAGE_KEY) === '1') return;
+    const last = parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10);
+    if (last && (Date.now() - last) < COOLDOWN_MS) return;
   } catch (e) { /* storage blocked - show anyway */ }
 
   let overlayEl  = null;
@@ -232,7 +275,7 @@
     // });
 
     submitted = true;
-    try { localStorage.setItem(STORAGE_KEY, '1'); } catch (e) {}
+    try { localStorage.setItem(STORAGE_KEY, String(Date.now())); } catch (e) {}
     teardown();
   }
 
